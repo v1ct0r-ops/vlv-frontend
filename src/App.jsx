@@ -5,10 +5,11 @@ import FacturasPage from '@/pages/FacturasPage'
 import RendicionesPage from '@/pages/RendicionesPage'
 import MovimientosPage from '@/pages/MovimientosPage'
 import ChoferPreciosPage from '@/pages/ChoferPreciosPage'
+import ChoferesPage from '@/pages/ChoferesPage'
 import LoginPage from '@/pages/LoginPage'
 import ProtectedRoute from '@/auth/ProtectedRoute'
 import { useAuth } from '@/auth/AuthContext'
-import { ROLES, ROLES_BACKOFFICE, rutaInicial } from '@/auth/roles'
+import { ROLES, ROLES_BACKOFFICE, ROLES_ADMIN, rutaInicial } from '@/auth/roles'
 
 // Layout privado para las páginas protegidas: header con nav responsive + main.
 function LayoutPrivado({ children }) {
@@ -35,6 +36,9 @@ function AppPrivada() {
         <Route path="/facturas" element={<ProtectedRoute rolesPermitidos={ROLES_BACKOFFICE}><FacturasPage /></ProtectedRoute>} />
         <Route path="/rendiciones" element={<ProtectedRoute rolesPermitidos={ROLES_BACKOFFICE}><RendicionesPage /></ProtectedRoute>} />
         <Route path="/movimientos" element={<ProtectedRoute rolesPermitidos={ROLES_BACKOFFICE}><MovimientosPage /></ProtectedRoute>} />
+
+        {/* Gestión de cuentas: solo admin */}
+        <Route path="/choferes" element={<ProtectedRoute rolesPermitidos={ROLES_ADMIN}><ChoferesPage /></ProtectedRoute>} />
 
         {/* Chofer (admin también, útil para soporte) */}
         <Route path="/chofer/precios" element={<ProtectedRoute rolesPermitidos={[ROLES.CHOFER, ROLES.ADMIN]}><ChoferPreciosPage /></ProtectedRoute>} />
