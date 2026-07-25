@@ -3,7 +3,7 @@ import { NavLink, useNavigate } from 'react-router-dom'
 import { LogOut, Menu, X } from 'lucide-react'
 import HealthCheck from '@/components/HealthCheck'
 import { useAuth } from '@/auth/AuthContext'
-import { ROLES, ROLES_BACKOFFICE } from '@/auth/roles'
+import { ROLES, ROLES_BACKOFFICE, ROLES_ADMIN } from '@/auth/roles'
 import { Button } from '@/components/ui/button'
 
 // Cada enlace declara qué roles lo ven. Misma fuente de verdad que el gate de
@@ -13,6 +13,7 @@ const ENLACES_NAV = [
   { to: '/facturas', label: 'Facturas', roles: ROLES_BACKOFFICE },
   { to: '/rendiciones', label: 'Rendiciones', roles: ROLES_BACKOFFICE },
   { to: '/movimientos', label: 'Movimientos', roles: ROLES_BACKOFFICE },
+  { to: '/choferes', label: 'Choferes', roles: ROLES_ADMIN },
   { to: '/chofer/precios', label: 'Precios', roles: [ROLES.CHOFER, ROLES.ADMIN] },
 ]
 
