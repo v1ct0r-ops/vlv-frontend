@@ -15,7 +15,7 @@ import { useRendicionDetalle } from '@/hooks/useRendicionDetalle'
 import { useRendir } from '@/hooks/useRendir'
 import { useChoferesSugeridos } from '@/hooks/useChoferesSugeridos'
 import { useDashboardChofer } from '@/hooks/useDashboardChofer'
-import { productosOrdenados } from '@/lib/productos'
+import { productosOrdenados, productosVale } from '@/lib/productos'
 import { descargarRendicionPdf } from '@/api/rendiciones'
 import { formatoCLP, formatoFecha } from '@/lib/format'
 import { Button } from '@/components/ui/button'
@@ -62,6 +62,51 @@ function ventaVacia(producto) {
     cantidad: '',
     precio_unitario: producto.precio_venta,
   }
+}
+
+// Una fila de vale por formato que admite vales (11/15/45). Guardamos
+// precio_venta y descuento_vale solo para el PREVIEW en vivo; al backend
+// se le manda únicamente { producto_id, cantidad } — él calcula lo oficial.
+function valeVacio(producto) {
+  return {
+    producto_id: producto.id,
+    formato: producto.formato,
+    cantidad: '',
+    precio_venta: producto.precio_venta,
+    descuento_vale: producto.descuento_vale ?? 0,
+  }
+}
+
+// Detalle de vales en un resumen (post-rendir o "ver detalle"). El shape lo
+// devuelve el backend en RendicionRead.vales; si no hubo vales, no renderiza.
+function SeccionVales({ vales }) {
+  if (!vales || vales.length === 0) return null
+  return (
+    <div className="flex flex-col gap-1 text-sm">
+      <span className="font-medium">Vales de gas</span>
+      {vales.map((v, i) => (
+        <div key={i} className="flex justify-between">
+          <span>{v.formato} — {v.cantidad} vale(s) · {formatoCLP(v.precio_unitario)} c/u</span>
+          <span className="text-muted-foreground">{formatoCLP(v.monto)}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+// Líneas de totales de vales dentro del bloque de resumen. Solo se muestran si
+// hubo vales. `total_comision` YA viene neto del backend (bruta − descuento).
+function TotalesVales({ rendicion }) {
+  if (!rendicion.total_vales) return null
+  return (
+    <>
+      <div className="flex justify-between"><span>Vales</span><span>(-) {formatoCLP(rendicion.total_vales)}</span></div>
+      <div className="flex justify-between text-muted-foreground">
+        <span>Descuento sueldo por vales</span>
+        <span>(-) {formatoCLP(rendicion.total_descuento_vales)}</span>
+      </div>
+    </>
+  )
 }
 
 function TablaRendiciones({ rendiciones, onVerDetalle }) {
@@ -132,11 +177,13 @@ function RendicionesPage() {
   // ── Nueva rendición ───────────────────────────────────────────────────
   const { productos } = useProductos()
   const ordenados = useMemo(() => productosOrdenados(productos), [productos])
+  const valesDisponibles = useMemo(() => productosVale(productos), [productos])
   const choferesSugeridos = useChoferesSugeridos()
 
   const [modalRendicion, setModalRendicion] = useState(false)
   const [nombreRendicion, setNombreRendicion] = useState('')
   const [ventas, setVentas] = useState([])
+  const [vales, setVales] = useState([])
   const [tarjetas, setTarjetas] = useState([])
   const [descuentos, setDescuentos] = useState([])
   const [bencina, setBencina] = useState('0')
@@ -149,6 +196,7 @@ function RendicionesPage() {
   function abrirModalRendicion() {
     setNombreRendicion('')
     setVentas(ordenados.map(ventaVacia))
+    setVales(valesDisponibles.map(valeVacio))
     setTarjetas([])
     setDescuentos([])
     setBencina('0')
@@ -162,6 +210,12 @@ function RendicionesPage() {
     const copia = [...ventas]
     copia[index] = { ...copia[index], [campo]: valor }
     setVentas(copia)
+  }
+
+  function actualizarVale(index, valor) {
+    const copia = [...vales]
+    copia[index] = { ...copia[index], cantidad: valor }
+    setVales(copia)
   }
 
   async function handleSubmitRendicion(e) {
@@ -190,12 +244,19 @@ function RendicionesPage() {
         .filter((a) => a.monto !== '')
         .map((a) => ({ monto: Number(a.monto), descripcion: a.descripcion || undefined }))
 
+    // Solo mandamos { producto_id, cantidad }. Nada de montos/descuentos: los
+    // calcula el backend. Filas en 0 se omiten (array vacío = sin vales).
+    const valesValidos = vales
+      .filter((v) => Number(v.cantidad) > 0)
+      .map((v) => ({ producto_id: v.producto_id, cantidad: Number(v.cantidad) }))
+
     setErrorRendicionForm(null)
     try {
       await rendir(nombre, {
         ventas: ventasValidas,
         tarjetas: ajustesValidos(tarjetas),
         descuentos: ajustesValidos(descuentos),
+        vales: valesValidos,
         bencina: Number(bencina) || 0,
         comision_pagada: comisionPagada,
         observaciones: observaciones || undefined,
@@ -451,12 +512,17 @@ function RendicionesPage() {
                   </div>
                 ))}
               </div>
+              <SeccionVales vales={detalle.vales} />
               <div className="flex flex-col gap-1 text-sm">
                 <div className="flex justify-between"><span>Total ventas</span><span>{formatoCLP(detalle.total_ventas)}</span></div>
                 <div className="flex justify-between"><span>Total tarjetas</span><span>{formatoCLP(detalle.total_tarjetas)}</span></div>
                 <div className="flex justify-between"><span>Total descuentos</span><span>{formatoCLP(detalle.total_descuentos)}</span></div>
                 <div className="flex justify-between"><span>Bencina</span><span>{formatoCLP(detalle.bencina)}</span></div>
-                <div className="flex justify-between"><span>Comisión ({detalle.comision_pagada ? 'pagada' : 'retenida'})</span><span>{formatoCLP(detalle.total_comision)}</span></div>
+                <TotalesVales rendicion={detalle} />
+                <div className="flex justify-between">
+                  <span>Comisión ({detalle.comision_pagada ? 'pagada' : 'retenida'}{detalle.total_vales ? ' · neta de vales' : ''})</span>
+                  <span>{formatoCLP(detalle.total_comision)}</span>
+                </div>
                 <div className="flex justify-between border-t pt-1 font-semibold"><span>Efectivo a rendir</span><span>{formatoCLP(detalle.efectivo_a_rendir)}</span></div>
               </div>
             </>
@@ -533,6 +599,54 @@ function RendicionesPage() {
               </Table>
             </div>
 
+            {vales.length > 0 && (
+              <div className="flex flex-col gap-2">
+                <span className="text-sm font-medium">Vales de gas</span>
+                <p className="text-xs text-muted-foreground">
+                  Medio de pago (resta del efectivo). Solo formatos 11/15/45. El monto y el
+                  descuento de sueldo mostrados son una vista previa — la cifra oficial la
+                  devuelve el backend al rendir.
+                </p>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Formato</TableHead>
+                      <TableHead>Cantidad</TableHead>
+                      <TableHead className="text-right">Monto (prev.)</TableHead>
+                      <TableHead className="text-right">Desc. sueldo (prev.)</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {vales.map((v, index) => {
+                      const cant = Number(v.cantidad) || 0
+                      const montoPrev = cant * (Number(v.precio_venta) || 0)
+                      const descPrev = cant * (Number(v.descuento_vale) || 0)
+                      return (
+                        <TableRow key={v.producto_id}>
+                          <TableCell className="font-medium">{v.formato}</TableCell>
+                          <TableCell>
+                            <Input
+                              type="number"
+                              min="0"
+                              value={v.cantidad}
+                              onChange={(e) => actualizarVale(index, e.target.value)}
+                              className="w-24"
+                            />
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums text-muted-foreground">
+                            {formatoCLP(montoPrev)}
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums text-muted-foreground">
+                            {formatoCLP(descPrev)}
+                          </TableCell>
+                        </TableRow>
+                      )
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+
             <AjustesDinamicos
               titulo="Tarjetas"
               items={tarjetas}
@@ -601,13 +715,20 @@ function RendicionesPage() {
             <DialogDescription>{formatoFecha(resultado?.fecha)}</DialogDescription>
           </DialogHeader>
           {resultado && (
-            <div className="flex flex-col gap-1 text-sm">
-              <div className="flex justify-between"><span>Total ventas</span><span>{formatoCLP(resultado.total_ventas)}</span></div>
-              <div className="flex justify-between"><span>Total tarjetas</span><span>{formatoCLP(resultado.total_tarjetas)}</span></div>
-              <div className="flex justify-between"><span>Total descuentos</span><span>{formatoCLP(resultado.total_descuentos)}</span></div>
-              <div className="flex justify-between"><span>Bencina</span><span>{formatoCLP(resultado.bencina)}</span></div>
-              <div className="flex justify-between"><span>Comisión ({resultado.comision_pagada ? 'pagada' : 'retenida'})</span><span>{formatoCLP(resultado.total_comision)}</span></div>
-              <div className="flex justify-between border-t pt-1 font-semibold"><span>Efectivo a rendir</span><span>{formatoCLP(resultado.efectivo_a_rendir)}</span></div>
+            <div className="flex flex-col gap-3">
+              <SeccionVales vales={resultado.vales} />
+              <div className="flex flex-col gap-1 text-sm">
+                <div className="flex justify-between"><span>Total ventas</span><span>{formatoCLP(resultado.total_ventas)}</span></div>
+                <div className="flex justify-between"><span>Total tarjetas</span><span>{formatoCLP(resultado.total_tarjetas)}</span></div>
+                <div className="flex justify-between"><span>Total descuentos</span><span>{formatoCLP(resultado.total_descuentos)}</span></div>
+                <div className="flex justify-between"><span>Bencina</span><span>{formatoCLP(resultado.bencina)}</span></div>
+                <TotalesVales rendicion={resultado} />
+                <div className="flex justify-between">
+                  <span>Comisión ({resultado.comision_pagada ? 'pagada' : 'retenida'}{resultado.total_vales ? ' · neta de vales' : ''})</span>
+                  <span>{formatoCLP(resultado.total_comision)}</span>
+                </div>
+                <div className="flex justify-between border-t pt-1 font-semibold"><span>Efectivo a rendir</span><span>{formatoCLP(resultado.efectivo_a_rendir)}</span></div>
+              </div>
             </div>
           )}
           {errorDescarga && <p className="text-sm text-destructive">⚠ {errorDescarga}</p>}

@@ -9,6 +9,22 @@
 // Orden fijo en el que se muestran los formatos en tablas y formularios.
 export const ORDEN_FORMATOS = ['5kg', '11kg', '15kg', '45kg', 'gruas']
 
+// Formatos que admiten vales de gas (medio de pago). Regla del contrato:
+// solo 11/15/45; cualquier otro formato el backend lo rechaza con 400.
+export const FORMATOS_VALE = ['11kg', '15kg', '45kg']
+
+// Fuente única para no repartir la lista por el código.
+export function admiteVale(formato) {
+  return FORMATOS_VALE.includes(formato)
+}
+
+// Productos que admiten vales, en el orden de FORMATOS_VALE (si el backend no
+// devolviera alguno, simplemente no aparece).
+export function productosVale(productos) {
+  const mapa = mapaPorFormato(productos)
+  return FORMATOS_VALE.map((formato) => mapa.get(formato)).filter(Boolean)
+}
+
 export function mapaPorFormato(productos) {
   const mapa = new Map()
   for (const p of productos) mapa.set(p.formato, p)
