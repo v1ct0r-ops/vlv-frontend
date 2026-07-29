@@ -42,7 +42,7 @@ import {
 import FadeIn from '@/components/motion/FadeIn'
 import { StaggerList, StaggerItem, StaggerTableBody, StaggerTableRow } from '@/components/motion/StaggerList'
 import { formatoCLP } from '@/lib/format'
-import { calcularPrecioVenta } from '@/lib/productos'
+import { calcularPrecioVenta, admiteVale } from '@/lib/productos'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // HOOK DE EDICIÓN — el "cerebro" de una fila/card, sin nada de UI.
@@ -59,7 +59,11 @@ function useEdicionProducto(producto, onGuardar) {
     precio_venta: String(producto.precio_venta ?? ''),
     comision_unitaria: String(producto.comision_unitaria ?? ''),
     stock_actual: String(producto.stock_actual ?? ''),
+    descuento_vale: String(producto.descuento_vale ?? ''),
   })
+  // El descuento de sueldo por vale solo aplica a formatos con vales (11/15/45).
+  // En el resto ni lo mostramos ni lo mandamos.
+  const admite = admiteVale(producto.formato)
   // ¿El admin pisó la venta a mano? Decide el payload:
   //   false → mandamos compra + ganancia, el back calcula la venta.
   //   true  → mandamos precio_venta explícito, el back respeta el override.
@@ -96,6 +100,7 @@ function useEdicionProducto(producto, onGuardar) {
     Number(form.ganancia) !== producto.ganancia ||
     Number(form.comision_unitaria) !== producto.comision_unitaria ||
     Number(form.stock_actual) !== producto.stock_actual ||
+    (admite && Number(form.descuento_vale) !== producto.descuento_vale) ||
     (ventaManual && Number(form.precio_venta) !== producto.precio_venta)
 
   async function guardar() {
@@ -109,6 +114,7 @@ function useEdicionProducto(producto, onGuardar) {
       comision_unitaria: Number(form.comision_unitaria),
       stock_actual: Number(form.stock_actual),
     }
+    if (admite) payload.descuento_vale = Number(form.descuento_vale)
     if (ventaManual) payload.precio_venta = Number(form.precio_venta)
     try {
       await onGuardar(producto.id, payload)
@@ -120,7 +126,7 @@ function useEdicionProducto(producto, onGuardar) {
   }
 
   return {
-    form, ventaMostrada, ventaManual, guardando, error, modificado,
+    form, ventaMostrada, ventaManual, guardando, error, modificado, admite,
     cambiarCalculado, cambiarVenta, cambiarSimple, volverAuto, guardar,
   }
 }
@@ -187,6 +193,11 @@ function CardEditable({ producto, onGuardar }) {
             onChange={(e) => ed.cambiarSimple('comision_unitaria', e.target.value)}
             className="text-right tabular-nums" />,
         )}
+        {ed.admite && campo('Desc. vale (sueldo)',
+          <Input type="number" inputMode="numeric" min="0" value={ed.form.descuento_vale}
+            onChange={(e) => ed.cambiarSimple('descuento_vale', e.target.value)}
+            className="text-right tabular-nums" />,
+        )}
         {campo('Stock',
           <Input type="number" inputMode="numeric" min="0" value={ed.form.stock_actual}
             onChange={(e) => ed.cambiarSimple('stock_actual', e.target.value)}
@@ -223,6 +234,7 @@ function CardLectura({ producto }) {
         {fila('Precio compra', formatoCLP(producto.precio_compra))}
         {fila('Ganancia', formatoCLP(producto.ganancia))}
         {fila('Comisión', formatoCLP(producto.comision_unitaria))}
+        {admiteVale(producto.formato) && fila('Desc. vale (sueldo)', formatoCLP(producto.descuento_vale))}
         {fila('Stock', <span className={producto.stock_actual === 0 ? 'text-destructive font-semibold' : ''}>{producto.stock_actual}</span>)}
       </div>
     </StaggerItem>
@@ -259,6 +271,11 @@ function FilaEditable({ producto, onGuardar }) {
         {inputNum(ed.form.comision_unitaria, (e) => ed.cambiarSimple('comision_unitaria', e.target.value), 'w-24')}
       </TableCell>
       <TableCell className="text-right">
+        {ed.admite
+          ? inputNum(ed.form.descuento_vale, (e) => ed.cambiarSimple('descuento_vale', e.target.value), 'w-24')
+          : <span className="text-muted-foreground">—</span>}
+      </TableCell>
+      <TableCell className="text-right">
         {inputNum(ed.form.stock_actual, (e) => ed.cambiarSimple('stock_actual', e.target.value), 'w-20')}
       </TableCell>
       <TableCell className="text-right">
@@ -284,6 +301,9 @@ function FilaLectura({ producto }) {
       <TableCell className="text-right tabular-nums">{formatoCLP(producto.ganancia)}</TableCell>
       <TableCell className="text-right font-semibold tabular-nums">{formatoCLP(producto.precio_venta)}</TableCell>
       <TableCell className="text-right tabular-nums">{formatoCLP(producto.comision_unitaria)}</TableCell>
+      <TableCell className="text-right tabular-nums">
+        {admiteVale(producto.formato) ? formatoCLP(producto.descuento_vale) : <span className="text-muted-foreground">—</span>}
+      </TableCell>
       <TableCell className="text-right">
         <span className={producto.stock_actual === 0 ? 'text-destructive font-semibold' : 'tabular-nums'}>
           {producto.stock_actual}
@@ -367,6 +387,7 @@ function ProductosPage() {
                       <TableHead className="text-right">Ganancia</TableHead>
                       <TableHead className="text-right">Precio venta</TableHead>
                       <TableHead className="text-right">Comisión por galon</TableHead>
+                      <TableHead className="text-right">Desc. vale</TableHead>
                       <TableHead className="text-right">Stock</TableHead>
                       {esAdmin && <TableHead className="text-right">Acción</TableHead>}
                     </TableRow>
