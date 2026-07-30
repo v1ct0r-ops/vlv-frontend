@@ -4,6 +4,7 @@ import ProductosPage from '@/pages/ProductosPage'
 import FacturasPage from '@/pages/FacturasPage'
 import RendicionesPage from '@/pages/RendicionesPage'
 import MovimientosPage from '@/pages/MovimientosPage'
+import VentasRevendedorPage from '@/pages/VentasRevendedorPage'
 import ChoferPreciosPage from '@/pages/ChoferPreciosPage'
 import ChoferesPage from '@/pages/ChoferesPage'
 import LoginPage from '@/pages/LoginPage'
@@ -36,6 +37,7 @@ function AppPrivada() {
         <Route path="/facturas" element={<ProtectedRoute rolesPermitidos={ROLES_BACKOFFICE}><FacturasPage /></ProtectedRoute>} />
         <Route path="/rendiciones" element={<ProtectedRoute rolesPermitidos={ROLES_BACKOFFICE}><RendicionesPage /></ProtectedRoute>} />
         <Route path="/movimientos" element={<ProtectedRoute rolesPermitidos={ROLES_BACKOFFICE}><MovimientosPage /></ProtectedRoute>} />
+        <Route path="/ventas-revendedor" element={<ProtectedRoute rolesPermitidos={ROLES_BACKOFFICE}><VentasRevendedorPage /></ProtectedRoute>} />
 
         {/* Gestión de cuentas: solo admin */}
         <Route path="/choferes" element={<ProtectedRoute rolesPermitidos={ROLES_ADMIN}><ChoferesPage /></ProtectedRoute>} />
