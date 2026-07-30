@@ -46,6 +46,21 @@ export function buildUrl(path) {
   return `${API_URL}${path}`
 }
 
+// El backend puede mandar el nombre "bueno" del archivo en Content-Disposition
+// (ej: attachment; filename=venta_revendedor_3_El_Sol.pdf). Soporta las dos
+// variantes del header: filename*=UTF-8''... (RFC 5987) y filename="...".
+// OJO: para poder leerlo desde JS, CORS debe exponerlo
+// (Access-Control-Expose-Headers: Content-Disposition); si no llega, null.
+function filenameDesdeContentDisposition(header) {
+  if (!header) return null
+  const utf8 = header.match(/filename\*=UTF-8''([^;]+)/i)
+  if (utf8) return decodeURIComponent(utf8[1].trim())
+  const simple = header.match(/filename="?([^";]+)"?/i)
+  return simple ? simple[1].trim() : null
+}
+
+// `filename` es el fallback: si el servidor manda Content-Disposition, ese
+// nombre gana; si no, se usa el que pasó el servicio.
 export async function download(path, filename) {
   const config = {}
   if (authToken) config.headers = { Authorization: `Bearer ${authToken}` }
@@ -61,6 +76,9 @@ export async function download(path, filename) {
     if (res.status === 401) { clearToken(); notificarSesionExpirada() }
     throw new ApiError(`Error ${res.status} al descargar`, res.status)
   }
+
+  const nombreServidor = filenameDesdeContentDisposition(res.headers.get('content-disposition'))
+  if (nombreServidor) filename = nombreServidor
 
   const blob = await res.blob()
   const url = URL.createObjectURL(blob)   // URL temporal en memoria del navegador
