@@ -13,6 +13,7 @@ const ENLACES_NAV = [
   { to: '/facturas', label: 'Facturas', roles: ROLES_BACKOFFICE },
   { to: '/rendiciones', label: 'Rendiciones', roles: ROLES_BACKOFFICE },
   { to: '/movimientos', label: 'Movimientos', roles: ROLES_BACKOFFICE },
+  { to: '/ventas-revendedor', label: 'Revendedores', roles: ROLES_BACKOFFICE },
   { to: '/choferes', label: 'Choferes', roles: ROLES_ADMIN },
   { to: '/chofer/precios', label: 'Precios', roles: [ROLES.CHOFER, ROLES.ADMIN] },
 ]
