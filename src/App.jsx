@@ -1,5 +1,5 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
-import Header from '@/components/Header'
+import AppShell from '@/components/shell/AppShell'
 import ProductosPage from '@/pages/ProductosPage'
 import FacturasPage from '@/pages/FacturasPage'
 import RendicionesPage from '@/pages/RendicionesPage'
@@ -9,26 +9,16 @@ import ChoferPreciosPage from '@/pages/ChoferPreciosPage'
 import ChoferesPage from '@/pages/ChoferesPage'
 import LoginPage from '@/pages/LoginPage'
 import ProtectedRoute from '@/auth/ProtectedRoute'
-import { useAuth } from '@/auth/AuthContext'
+import { useAuth } from '@/auth/useAuth'
 import { ROLES, ROLES_BACKOFFICE, ROLES_ADMIN, rutaInicial } from '@/auth/roles'
 
-// Layout privado para las páginas protegidas: header con nav responsive + main.
-function LayoutPrivado({ children }) {
-  return (
-    <div className="min-h-screen bg-muted/40">
-      <Header />
-      <main className="mx-auto max-w-4xl px-4 py-6">{children}</main>
-    </div>
-  )
-}
-
-// Las rutas privadas comparten layout y van todas detrás del gate de sesión.
+// Las rutas privadas comparten el shell (sidebar de consola) y van todas detrás del gate de sesión.
 // Cada ruta declara qué roles la pueden ver; "/" y "*" mandan a la home del rol.
 function AppPrivada() {
   const { usuario } = useAuth() // garantizado no-null: estamos dentro del gate de auth
 
   return (
-    <LayoutPrivado>
+    <AppShell>
       <Routes>
         <Route path="/" element={<Navigate to={rutaInicial(usuario.rol)} replace />} />
 
@@ -47,7 +37,7 @@ function AppPrivada() {
 
         <Route path="*" element={<Navigate to={rutaInicial(usuario.rol)} replace />} />
       </Routes>
-    </LayoutPrivado>
+    </AppShell>
   )
 }
 

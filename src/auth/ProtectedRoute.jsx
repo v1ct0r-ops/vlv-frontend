@@ -5,7 +5,7 @@
 //                         rol (no a /login: sí tiene sesión, solo no le toca esta ruta)
 //   4. ok              → renderiza la ruta protegida
 import { Navigate } from 'react-router-dom'
-import { useAuth } from '@/auth/AuthContext'
+import { useAuth } from '@/auth/useAuth'
 import { rutaInicial } from '@/auth/roles'
 
 function ProtectedRoute({ children, rolesPermitidos }) {

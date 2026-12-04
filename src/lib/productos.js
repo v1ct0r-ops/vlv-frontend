@@ -40,15 +40,29 @@ export function productosOrdenados(productos) {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // FÓRMULA DE PRECIO — fuente única de verdad en el front.
-// El backend aplica exactamente la misma regla (venta = compra + ganancia), pero
-// el admin necesita ver el resultado EN VIVO mientras escribe, antes de guardar.
-// Por eso la fórmula vive acá: función pura (sin React, sin estado, sin efectos),
-// así se puede testear sola y cualquier pantalla la reusa sin duplicar la regla.
+// Regla de negocio: precio_venta = compra + ganancia, REDONDEADO HACIA ARRIBA
+// a la centena (205 → 300, 550 → 600, 600 → 600). Así el chofer cobra siempre
+// montos cerrados. El precio de venta NO se edita a mano: siempre sale de acá
+// y se envía explícito al backend (que sin él guardaría la suma sin redondear).
 //
 // `Number(x) || 0`: los inputs de un formulario siempre son strings, y un campo
 // vacío ('') o a medio escribir ('-') da NaN. NaN contamina toda suma. Lo
 // colapsamos a 0 para que el precio mostrado nunca sea "NaN".
 // ─────────────────────────────────────────────────────────────────────────────
-export function calcularPrecioVenta(precioCompra, ganancia) {
+export const PASO_REDONDEO = 100
+
+export function redondearPrecio(valor) {
+  const n = Number(valor) || 0
+  if (n <= 0) return 0
+  return Math.ceil(n / PASO_REDONDEO) * PASO_REDONDEO
+}
+
+// Suma cruda compra + ganancia (sin redondear). Útil para mostrar de dónde
+// sale el precio cuando el redondeo lo sube.
+export function sumarPrecio(precioCompra, ganancia) {
   return (Number(precioCompra) || 0) + (Number(ganancia) || 0)
+}
+
+export function calcularPrecioVenta(precioCompra, ganancia) {
+  return redondearPrecio(sumarPrecio(precioCompra, ganancia))
 }

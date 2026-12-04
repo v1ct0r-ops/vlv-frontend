@@ -9,11 +9,12 @@ import { useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { motion } from 'motion/react'
 import { Eye, EyeOff, Loader2, LogIn, Lock, Mail } from 'lucide-react'
-import { useAuth } from '@/auth/AuthContext'
+import { useAuth } from '@/auth/useAuth'
+import { rutaInicial } from '@/auth/roles'
 import AuroraBackground from '@/components/AuroraBackground'
 
 function LoginPage() {
-  const { iniciarSesion, estaAutenticado, cargando } = useAuth()
+  const { usuario, iniciarSesion, estaAutenticado, cargando } = useAuth()
   const navigate = useNavigate()
 
   const [email, setEmail] = useState('')
@@ -22,16 +23,16 @@ function LoginPage() {
   const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState(null)
 
-  // Ya hay sesión (o quedó una al volver a /login): fuera de acá.
-  if (!cargando && estaAutenticado) return <Navigate to="/productos" replace />
+  // Ya hay sesión (o quedó una al volver a /login): a la home de SU rol.
+  if (!cargando && estaAutenticado) return <Navigate to={rutaInicial(usuario.rol)} replace />
 
   async function handleSubmit(e) {
     e.preventDefault()
     setEnviando(true)
     setError(null)
     try {
-      await iniciarSesion(email, password)
-      navigate('/productos', { replace: true })
+      const u = await iniciarSesion(email, password)
+      navigate(rutaInicial(u.rol), { replace: true })
     } catch (err) {
       // 401 → "Email o contraseña incorrectos"; 0 → backend caído; etc.
       setError(err.message)

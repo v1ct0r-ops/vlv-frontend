@@ -37,13 +37,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
+import { Plus, RefreshCw } from 'lucide-react'
+import PageHeader from '@/components/PageHeader'
 import {
   Dialog,
   DialogClose,
@@ -80,7 +76,7 @@ function validarNombre(n) {
 // Badge de estado: verde=activo, gris=inactivo (contrato sección 8).
 function EstadoBadge({ activo }) {
   return activo ? (
-    <Badge className="border-transparent bg-emerald-100 text-emerald-700">Activo</Badge>
+    <Badge className="border-transparent bg-ok-soft text-ok">Activo</Badge>
   ) : (
     <Badge variant="secondary">Inactivo</Badge>
   )
@@ -371,21 +367,21 @@ export default function ChoferesPage() {
 
   return (
     <FadeIn>
+      <PageHeader
+        titulo="Choferes"
+        descripcion="Cuentas de chofer de tu empresa: alta, edición, baja lógica y reseteo de clave."
+        acciones={
+          <>
+            <Button variant="outline" onClick={refetch} disabled={loading}>
+              <RefreshCw className={loading ? 'animate-spin' : ''} /> Actualizar
+            </Button>
+            <Button onClick={() => setAccion({ tipo: 'crear' })}>
+              <Plus /> Nuevo chofer
+            </Button>
+          </>
+        }
+      />
       <Card>
-        <CardHeader>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <CardTitle>Choferes</CardTitle>
-              <CardDescription>Cuentas de chofer de tu empresa.</CardDescription>
-            </div>
-            <div className="flex gap-2">
-              <Button variant="outline" onClick={refetch} disabled={loading}>
-                Actualizar
-              </Button>
-              <Button onClick={() => setAccion({ tipo: 'crear' })}>Nuevo chofer</Button>
-            </div>
-          </div>
-        </CardHeader>
 
         <CardContent>
           {errorAccion && (

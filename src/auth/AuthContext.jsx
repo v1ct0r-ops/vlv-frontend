@@ -3,14 +3,13 @@
 // Un custom hook por recurso conecta servicio ↔ React. La sesión es especial:
 // la necesita TODO el árbol (header, gate de rutas, páginas), así que en vez de
 // un hook local va en un Context. Expone { usuario, cargando, estaAutenticado,
-// iniciarSesion, cerrarSesion } vía useAuth().
+// iniciarSesion, cerrarSesion } vía useAuth() (src/auth/useAuth.js).
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { AuthContext } from './authContextValue'
 import { login as loginRequest, getMe } from '@/api/auth'
 import { getToken, setToken, clearToken, onSesionExpirada } from '@/api/client'
-
-const AuthContext = createContext(null)
 
 export function AuthProvider({ children }) {
   const [usuario, setUsuario] = useState(null)
@@ -65,12 +64,4 @@ export function AuthProvider({ children }) {
   }
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
-}
-
-// Hook de consumo. Falla ruidoso si se usa fuera del provider: error de
-// programación, mejor explotar en desarrollo que devolver undefined silencioso.
-export function useAuth() {
-  const ctx = useContext(AuthContext)
-  if (!ctx) throw new Error('useAuth debe usarse dentro de <AuthProvider>')
-  return ctx
 }
