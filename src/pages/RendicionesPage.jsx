@@ -7,7 +7,7 @@
 // ventas), cada una con su propia paginación.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useProductos } from '@/hooks/useProductos'
 import { useRendiciones } from '@/hooks/useRendiciones'
 import { useRendicionesChofer } from '@/hooks/useRendicionesChofer'
@@ -15,19 +15,19 @@ import { useRendicionDetalle } from '@/hooks/useRendicionDetalle'
 import { useRendir } from '@/hooks/useRendir'
 import { useChoferesSugeridos } from '@/hooks/useChoferesSugeridos'
 import { useDashboardChofer } from '@/hooks/useDashboardChofer'
-import { productosOrdenados, productosVale } from '@/lib/productos'
 import { descargarRendicionPdf } from '@/api/rendiciones'
 import { formatoCLP, formatoFecha } from '@/lib/format'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
-import { Switch } from '@/components/ui/switch'
 import { Badge } from '@/components/ui/badge'
 import Pagination from '@/components/Pagination'
-import AjustesDinamicos from '@/components/AjustesDinamicos'
+import NuevaRendicionDialog from '@/components/rendicion/NuevaRendicionDialog'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Banknote, Plus, ReceiptText, Scale, TrendingUp, Wallet, Coins } from 'lucide-react'
+import PageHeader from '@/components/PageHeader'
+import StatTile from '@/components/StatTile'
+import FadeIn from '@/components/motion/FadeIn'
 import {
   Table,
   TableBody,
@@ -54,28 +54,6 @@ import {
   Tooltip,
   Bar,
 } from 'recharts'
-
-function ventaVacia(producto) {
-  return {
-    producto_id: producto.id,
-    formato: producto.formato,
-    cantidad: '',
-    precio_unitario: producto.precio_venta,
-  }
-}
-
-// Una fila de vale por formato que admite vales (11/15/45). Guardamos
-// precio_venta y descuento_vale solo para el PREVIEW en vivo; al backend
-// se le manda únicamente { producto_id, cantidad } — él calcula lo oficial.
-function valeVacio(producto) {
-  return {
-    producto_id: producto.id,
-    formato: producto.formato,
-    cantidad: '',
-    precio_venta: producto.precio_venta,
-    descuento_vale: producto.descuento_vale ?? 0,
-  }
-}
 
 // Detalle de vales en un resumen (post-rendir o "ver detalle"). El shape lo
 // devuelve el backend en RendicionRead.vales; si no hubo vales, no renderiza.
@@ -127,16 +105,16 @@ function TablaRendiciones({ rendiciones, onVerDetalle }) {
         {rendiciones.map((r) => (
           <TableRow key={r.id}>
             <TableCell className="font-medium">{r.chofer}</TableCell>
-            <TableCell>{formatoFecha(r.fecha)}</TableCell>
-            <TableCell className="text-right">{formatoCLP(r.total_ventas)}</TableCell>
-            <TableCell className="text-right">{r.total_kg}</TableCell>
+            <TableCell className="cifra text-muted-foreground">{formatoFecha(r.fecha)}</TableCell>
+            <TableCell className="cifra text-right">{formatoCLP(r.total_ventas)}</TableCell>
+            <TableCell className="cifra text-right">{r.total_kg}</TableCell>
             <TableCell className="text-right">
-              {formatoCLP(r.total_comision)}{' '}
-              <Badge variant={r.comision_pagada ? 'default' : 'outline'}>
+              <span className="cifra">{formatoCLP(r.total_comision)}</span>{' '}
+              <Badge variant="outline" className={r.comision_pagada ? 'border-transparent bg-ok-soft text-ok' : 'border-warn/40 text-warn'}>
                 {r.comision_pagada ? 'pagada' : 'retenida'}
               </Badge>
             </TableCell>
-            <TableCell className="text-right font-medium">{formatoCLP(r.efectivo_a_rendir)}</TableCell>
+            <TableCell className="cifra text-right font-semibold">{formatoCLP(r.efectivo_a_rendir)}</TableCell>
             <TableCell className="text-right">
               <Button variant="outline" size="sm" onClick={() => onVerDetalle(r.id)}>
                 Ver detalle
@@ -174,99 +152,20 @@ function RendicionesPage() {
     setNombreDashboard(nombreInputDashboard.trim())
   }
 
-  // ── Nueva rendición ───────────────────────────────────────────────────
+  // ── Nueva rendición (formulario + boleta en vivo en su propio componente) ──
   const { productos } = useProductos()
-  const ordenados = useMemo(() => productosOrdenados(productos), [productos])
-  const valesDisponibles = useMemo(() => productosVale(productos), [productos])
   const choferesSugeridos = useChoferesSugeridos()
-
   const [modalRendicion, setModalRendicion] = useState(false)
-  const [nombreRendicion, setNombreRendicion] = useState('')
-  const [ventas, setVentas] = useState([])
-  const [vales, setVales] = useState([])
-  const [tarjetas, setTarjetas] = useState([])
-  const [descuentos, setDescuentos] = useState([])
-  const [bencina, setBencina] = useState('0')
-  const [comisionPagada, setComisionPagada] = useState(true)
-  const [observaciones, setObservaciones] = useState('')
-  const [errorRendicionForm, setErrorRendicionForm] = useState(null)
   const { rendir, enviando, resultado, limpiarResultado } = useRendir()
-  const [ errorDescarga, setErrorDescarga ] = useState(null)
+  const [errorDescarga, setErrorDescarga] = useState(null)
 
-  function abrirModalRendicion() {
-    setNombreRendicion('')
-    setVentas(ordenados.map(ventaVacia))
-    setVales(valesDisponibles.map(valeVacio))
-    setTarjetas([])
-    setDescuentos([])
-    setBencina('0')
-    setComisionPagada(true)
-    setObservaciones('')
-    setErrorRendicionForm(null)
-    setModalRendicion(true)
-  }
-
-  function actualizarVenta(index, campo, valor) {
-    const copia = [...ventas]
-    copia[index] = { ...copia[index], [campo]: valor }
-    setVentas(copia)
-  }
-
-  function actualizarVale(index, valor) {
-    const copia = [...vales]
-    copia[index] = { ...copia[index], cantidad: valor }
-    setVales(copia)
-  }
-
-  async function handleSubmitRendicion(e) {
-    e.preventDefault()
-    const nombre = nombreRendicion.trim()
-    if (!nombre) {
-      setErrorRendicionForm('Ingresa el nombre del chofer.')
-      return
-    }
-
-    const ventasValidas = ventas
-      .filter((v) => Number(v.cantidad) > 0)
-      .map((v) => ({
-        producto_id: v.producto_id,
-        cantidad: Number(v.cantidad),
-        precio_unitario: Number(v.precio_unitario),
-      }))
-
-    if (ventasValidas.length === 0) {
-      setErrorRendicionForm('Registra al menos una venta.')
-      return
-    }
-
-    const ajustesValidos = (lista) =>
-      lista
-        .filter((a) => a.monto !== '')
-        .map((a) => ({ monto: Number(a.monto), descripcion: a.descripcion || undefined }))
-
-    // Solo mandamos { producto_id, cantidad }. Nada de montos/descuentos: los
-    // calcula el backend. Filas en 0 se omiten (array vacío = sin vales).
-    const valesValidos = vales
-      .filter((v) => Number(v.cantidad) > 0)
-      .map((v) => ({ producto_id: v.producto_id, cantidad: Number(v.cantidad) }))
-
-    setErrorRendicionForm(null)
-    try {
-      await rendir(nombre, {
-        ventas: ventasValidas,
-        tarjetas: ajustesValidos(tarjetas),
-        descuentos: ajustesValidos(descuentos),
-        vales: valesValidos,
-        bencina: Number(bencina) || 0,
-        comision_pagada: comisionPagada,
-        observaciones: observaciones || undefined,
-      })
-      setModalRendicion(false)
-      general.refetch()
-      if (nombre === nombreBuscado) porChofer.refetch()
-    } catch (err) {
-      setErrorRendicionForm(err.message)
-    }
+  // Lanza el POST; si falla, el error sube al diálogo (que lo muestra y no se
+  // cierra). Si sale bien: cierra, refresca historiales y abre el resumen oficial.
+  async function handleRendir(nombre, datos) {
+    await rendir(nombre, datos)
+    setModalRendicion(false)
+    general.refetch()
+    if (nombre === nombreBuscado) porChofer.refetch()
   }
 
   async function descargarPdf(id) {
@@ -279,17 +178,17 @@ function RendicionesPage() {
   }
 
   return (
-    <>
+    <FadeIn>
+      <PageHeader
+        titulo="Rendiciones"
+        descripcion="Cierre diario de cada chofer: ventas, medios de pago, comisión y efectivo a rendir."
+        acciones={
+          <Button onClick={() => setModalRendicion(true)} disabled={productos.length === 0}>
+            <Plus /> Nueva rendición
+          </Button>
+        }
+      />
       <Card>
-        <CardHeader>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <CardTitle>Rendiciones</CardTitle>
-              <CardDescription>Historial de rendiciones de los choferes</CardDescription>
-            </div>
-            <Button onClick={abrirModalRendicion} className="w-full sm:w-auto">Nueva rendición</Button>
-          </div>
-        </CardHeader>
         <CardContent>
           <Tabs defaultValue="general">
             <TabsList>
@@ -325,8 +224,8 @@ function RendicionesPage() {
             </TabsContent>
 
             <TabsContent value="chofer" className="flex flex-col gap-4 pt-4">
-              <form onSubmit={handleBuscar} className="flex items-end gap-2">
-                <div className="flex flex-1 flex-col gap-1">
+              <form onSubmit={handleBuscar} className="flex flex-wrap items-end gap-2">
+                <div className="flex min-w-48 flex-1 flex-col gap-1">
                   <label htmlFor="nombre-rendicion" className="text-sm font-medium">Nombre del chofer</label>
                   <Input
                     id="nombre-rendicion"
@@ -375,8 +274,8 @@ function RendicionesPage() {
             </TabsContent>
 
             <TabsContent value="dashboard" className="flex flex-col gap-4 pt-4">
-              <form onSubmit={handleBuscarDashboard} className="flex items-end gap-2">
-                <div className="flex flex-1 flex-col gap-1">
+              <form onSubmit={handleBuscarDashboard} className="flex flex-wrap items-end gap-2">
+                <div className="flex min-w-48 flex-1 flex-col gap-1">
                   <label htmlFor="nombre-dashboard" className="text-sm font-medium">Nombre del chofer</label>
                   <Input
                     id="nombre-dashboard"
@@ -424,56 +323,26 @@ function RendicionesPage() {
               {nombreDashboard && !dashboard.loading && !dashboard.error && dashboard.rendiciones.length > 0 && (
                 <>
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                    <Card>
-                      <CardHeader className="pb-2">
-                        <CardDescription>Total ventas</CardDescription>
-                        <CardTitle className="text-2xl">{formatoCLP(dashboard.kpis.totalVentas)}</CardTitle>
-                      </CardHeader>
-                    </Card>
-                    <Card>
-                      <CardHeader className="pb-2">
-                        <CardDescription>Total kg</CardDescription>
-                        <CardTitle className="text-2xl">{dashboard.kpis.totalKg}</CardTitle>
-                      </CardHeader>
-                    </Card>
-                    <Card>
-                      <CardHeader className="pb-2">
-                        <CardDescription>Comisión</CardDescription>
-                        <CardTitle className="text-2xl">{formatoCLP(dashboard.kpis.totalComision)}</CardTitle>
-                      </CardHeader>
-                    </Card>
-                    <Card>
-                      <CardHeader className="pb-2">
-                        <CardDescription>Efectivo a rendir</CardDescription>
-                        <CardTitle className="text-2xl">{formatoCLP(dashboard.kpis.totalEfectivo)}</CardTitle>
-                      </CardHeader>
-                    </Card>
-                    <Card>
-                      <CardHeader className="pb-2">
-                        <CardDescription>Rendiciones</CardDescription>
-                        <CardTitle className="text-2xl">{dashboard.kpis.cantidadRendiciones}</CardTitle>
-                      </CardHeader>
-                    </Card>
-                    <Card>
-                      <CardHeader className="pb-2">
-                        <CardDescription>Promedio por rendición</CardDescription>
-                        <CardTitle className="text-2xl">{formatoCLP(dashboard.kpis.promedioPorRendicion)}</CardTitle>
-                      </CardHeader>
-                    </Card>
+                    <StatTile label="Total ventas" valor={formatoCLP(dashboard.kpis.totalVentas)} icon={TrendingUp} />
+                    <StatTile label="Kilos vendidos" valor={`${dashboard.kpis.totalKg.toLocaleString('es-CL')} kg`} icon={Scale} tono="flame" />
+                    <StatTile label="Comisión" valor={formatoCLP(dashboard.kpis.totalComision)} icon={Coins} tono="warn" />
+                    <StatTile label="Efectivo a rendir" valor={formatoCLP(dashboard.kpis.totalEfectivo)} icon={Banknote} tono="ok" />
+                    <StatTile label="Rendiciones" valor={dashboard.kpis.cantidadRendiciones} icon={ReceiptText} />
+                    <StatTile label="Promedio" valor={formatoCLP(dashboard.kpis.promedioPorRendicion)} pista="ventas por rendición" icon={Wallet} tono="flame" />
                   </div>
 
                   <Card>
                     <CardHeader>
-                      <CardTitle>Ventas por rendición</CardTitle>
+                      <CardTitle className="eyebrow">Ventas por rendición</CardTitle>
                     </CardHeader>
                     <CardContent>
                       <ResponsiveContainer width="100%" height={300}>
                         <BarChart data={dashboard.datosGrafico}>
-                          <CartesianGrid strokeDasharray="3 3" />
-                          <XAxis dataKey="fecha" />
-                          <YAxis />
-                          <Tooltip formatter={(value) => formatoCLP(value)} />
-                          <Bar dataKey="total_ventas" fill="var(--color-primary, #2563eb)" />
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
+                          <XAxis dataKey="fecha" tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} tickLine={false} axisLine={false} />
+                          <YAxis tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} tickLine={false} axisLine={false} width={72} tickFormatter={(v) => formatoCLP(v)} />
+                          <Tooltip formatter={(value) => formatoCLP(value)} cursor={{ fill: 'var(--accent)' }} contentStyle={{ borderRadius: 10, border: '1px solid var(--border)', fontSize: 12 }} />
+                          <Bar dataKey="total_ventas" name="Ventas" fill="var(--primary)" radius={[6, 6, 0, 0]} maxBarSize={44} />
                         </BarChart>
                       </ResponsiveContainer>
                     </CardContent>
@@ -523,7 +392,7 @@ function RendicionesPage() {
                   <span>Comisión ({detalle.comision_pagada ? 'pagada' : 'retenida'}{detalle.total_vales ? ' · neta de vales' : ''})</span>
                   <span>{formatoCLP(detalle.total_comision)}</span>
                 </div>
-                <div className="flex justify-between border-t pt-1 font-semibold"><span>Efectivo a rendir</span><span>{formatoCLP(detalle.efectivo_a_rendir)}</span></div>
+                <div className="mt-2 flex items-end justify-between rounded-lg bg-ink px-3 py-2.5 text-ink-foreground"><span className="eyebrow text-ink-muted">Efectivo a rendir</span><span className="cifra text-lg font-semibold text-white">{formatoCLP(detalle.efectivo_a_rendir)}</span></div>
               </div>
             </>
           )}
@@ -539,173 +408,15 @@ function RendicionesPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Formulario de rendición nueva */}
-      <Dialog open={modalRendicion} onOpenChange={setModalRendicion}>
-        <DialogContent className="sm:max-w-xl">
-          <DialogHeader>
-            <DialogTitle>Nueva rendición</DialogTitle>
-            <DialogDescription>
-              El backend calcula comisión, total y efectivo a rendir — no se recalcula acá.
-            </DialogDescription>
-          </DialogHeader>
-          <form onSubmit={handleSubmitRendicion} className="flex max-h-[70vh] flex-col gap-4 overflow-y-auto pr-1">
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="nombre-nueva-rendicion">Nombre del chofer</Label>
-              <Input
-                id="nombre-nueva-rendicion"
-                value={nombreRendicion}
-                onChange={(e) => setNombreRendicion(e.target.value)}
-                placeholder="Ej: Juan Perez"
-                list="choferes-sugeridos"
-                required
-              />
-            </div>
-
-            <div className="flex flex-col gap-2">
-              <span className="text-sm font-medium">Ventas por formato</span>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Formato</TableHead>
-                    <TableHead>Cantidad</TableHead>
-                    <TableHead>Precio venta</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {ventas.map((v, index) => (
-                    <TableRow key={v.producto_id}>
-                      <TableCell className="font-medium">{v.formato}</TableCell>
-                      <TableCell>
-                        <Input
-                          type="number"
-                          min="0"
-                          value={v.cantidad}
-                          onChange={(e) => actualizarVenta(index, 'cantidad', e.target.value)}
-                          className="w-24"
-                        />
-                      </TableCell>
-                      <TableCell>
-                        <Input
-                          type="number"
-                          min="0"
-                          value={v.precio_unitario}
-                          onChange={(e) => actualizarVenta(index, 'precio_unitario', e.target.value)}
-                          className="w-28"
-                        />
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-
-            {vales.length > 0 && (
-              <div className="flex flex-col gap-2">
-                <span className="text-sm font-medium">Vales de gas</span>
-                <p className="text-xs text-muted-foreground">
-                  Medio de pago (resta del efectivo). Solo formatos 11/15/45. El monto y el
-                  descuento de sueldo mostrados son una vista previa — la cifra oficial la
-                  devuelve el backend al rendir.
-                </p>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Formato</TableHead>
-                      <TableHead>Cantidad</TableHead>
-                      <TableHead className="text-right">Monto (prev.)</TableHead>
-                      <TableHead className="text-right">Desc. sueldo (prev.)</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {vales.map((v, index) => {
-                      const cant = Number(v.cantidad) || 0
-                      const montoPrev = cant * (Number(v.precio_venta) || 0)
-                      const descPrev = cant * (Number(v.descuento_vale) || 0)
-                      return (
-                        <TableRow key={v.producto_id}>
-                          <TableCell className="font-medium">{v.formato}</TableCell>
-                          <TableCell>
-                            <Input
-                              type="number"
-                              min="0"
-                              value={v.cantidad}
-                              onChange={(e) => actualizarVale(index, e.target.value)}
-                              className="w-24"
-                            />
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums text-muted-foreground">
-                            {formatoCLP(montoPrev)}
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums text-muted-foreground">
-                            {formatoCLP(descPrev)}
-                          </TableCell>
-                        </TableRow>
-                      )
-                    })}
-                  </TableBody>
-                </Table>
-              </div>
-            )}
-
-            <AjustesDinamicos
-              titulo="Tarjetas"
-              items={tarjetas}
-              onChange={setTarjetas}
-              placeholderDescripcion="Ej: Transbank 12:30"
-            />
-            <AjustesDinamicos
-              titulo="Descuentos"
-              items={descuentos}
-              onChange={setDescuentos}
-              placeholderDescripcion="Ej: cliente frecuente"
-            />
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="flex flex-col gap-1">
-                <Label htmlFor="bencina">Bencina</Label>
-                <Input
-                  id="bencina"
-                  type="number"
-                  min="0"
-                  value={bencina}
-                  onChange={(e) => setBencina(e.target.value)}
-                />
-              </div>
-              <div className="flex flex-col gap-1">
-                <Label htmlFor="comision-pagada">¿Comisión pagada hoy?</Label>
-                <div className="flex h-8 items-center">
-                  <Switch
-                    id="comision-pagada"
-                    checked={comisionPagada}
-                    onCheckedChange={setComisionPagada}
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="observaciones-rendicion">Observaciones</Label>
-              <Textarea
-                id="observaciones-rendicion"
-                value={observaciones}
-                onChange={(e) => setObservaciones(e.target.value)}
-                rows={2}
-              />
-            </div>
-
-            {errorRendicionForm && (
-              <p className="text-sm text-destructive">{errorRendicionForm}</p>
-            )}
-
-            <DialogFooter>
-              <DialogClose render={<Button variant="outline" type="button" />}>Cancelar</DialogClose>
-              <Button type="submit" disabled={enviando}>
-                {enviando ? 'Rindiendo...' : 'Rendir'}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      {modalRendicion && (
+        <NuevaRendicionDialog
+          productos={productos}
+          listaChoferesId="choferes-sugeridos"
+          enviando={enviando}
+          onRendir={handleRendir}
+          onClose={() => setModalRendicion(false)}
+        />
+      )}
 
       {/* Resumen tras rendir (todo calculado por el backend) */}
       <Dialog open={!!resultado} onOpenChange={(abierto) => { if (!abierto) limpiarResultado() }}>
@@ -727,7 +438,7 @@ function RendicionesPage() {
                   <span>Comisión ({resultado.comision_pagada ? 'pagada' : 'retenida'}{resultado.total_vales ? ' · neta de vales' : ''})</span>
                   <span>{formatoCLP(resultado.total_comision)}</span>
                 </div>
-                <div className="flex justify-between border-t pt-1 font-semibold"><span>Efectivo a rendir</span><span>{formatoCLP(resultado.efectivo_a_rendir)}</span></div>
+                <div className="mt-2 flex items-end justify-between rounded-lg bg-ink px-3 py-2.5 text-ink-foreground"><span className="eyebrow text-ink-muted">Efectivo a rendir</span><span className="cifra text-lg font-semibold text-white">{formatoCLP(resultado.efectivo_a_rendir)}</span></div>
               </div>
             </div>
           )}
@@ -740,7 +451,7 @@ function RendicionesPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </>
+    </FadeIn>
   )
 }
 

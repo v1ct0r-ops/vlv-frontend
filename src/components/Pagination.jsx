@@ -9,8 +9,8 @@ function Pagination({ page, totalPages, onPageChange, disabled }) {
 
   return (
     <div className="flex items-center justify-end gap-2 pt-3">
-      <span className="text-sm text-muted-foreground">
-        Página {page} de {totalPages}
+      <span className="mr-1 font-mono text-xs tracking-wider text-muted-foreground">
+        <span className="text-foreground">{String(page).padStart(2, '0')}</span> / {String(totalPages).padStart(2, '0')}
       </span>
       <Button
         variant="outline"

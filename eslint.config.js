@@ -26,4 +26,13 @@ export default defineConfig([
       'react-hooks/set-state-in-effect': 'off',
     },
   },
+  {
+    // Componentes generados por el CLI de shadcn: exportan `*Variants` (cva)
+    // junto al componente por convención. No se reescriben a mano para que el
+    // CLI pueda seguir actualizándolos, así que se exime solo esta carpeta.
+    files: ['src/components/ui/**/*.{js,jsx}'],
+    rules: {
+      'react-refresh/only-export-components': 'off',
+    },
+  },
 ])
