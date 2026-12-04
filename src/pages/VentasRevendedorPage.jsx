@@ -9,7 +9,7 @@
 
 import { useState } from 'react'
 import { FileDown, Pencil, Plus, RefreshCw, Settings2, Trash2 } from 'lucide-react'
-import { useAuth } from '@/auth/AuthContext'
+import { useAuth } from '@/auth/useAuth'
 import { ROLES } from '@/auth/roles'
 import { useProductos } from '@/hooks/useProductos'
 import { useRevendedores } from '@/hooks/useRevendedores'

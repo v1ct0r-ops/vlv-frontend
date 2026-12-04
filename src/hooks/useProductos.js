@@ -12,7 +12,6 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { getProductos, updateProducto } from '@/api/productos'
-import { getRendicionesChoferCerradas } from '@/api/rendiciones'
 
 export function useProductos() {
   const [productos, setProductos] = useState([])

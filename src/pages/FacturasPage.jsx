@@ -16,13 +16,10 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import Pagination from '@/components/Pagination'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
+import { Plus, RefreshCw } from 'lucide-react'
+import PageHeader from '@/components/PageHeader'
+import FadeIn from '@/components/motion/FadeIn'
 import {
   Table,
   TableBody,
@@ -121,24 +118,22 @@ function FacturasPage() {
   }
 
   return (
-    <>
+    <FadeIn>
+      <PageHeader
+        titulo="Facturas de proveedor"
+        descripcion="Ingresos de stock por factura. Cada registro sube el inventario y deja su PDF de respaldo."
+        acciones={
+          <>
+            <Button variant="outline" onClick={refetch} disabled={loading}>
+              <RefreshCw className={loading ? 'animate-spin' : ''} /> Actualizar
+            </Button>
+            <Button onClick={abrirModalNuevo} disabled={ordenados.length === 0}>
+              <Plus /> Nueva factura
+            </Button>
+          </>
+        }
+      />
       <Card>
-        <CardHeader>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <CardTitle>Facturas de proveedor</CardTitle>
-              <CardDescription>Ingresos de stock registrados</CardDescription>
-            </div>
-            <div className="flex items-center gap-2">
-              <Button variant="outline" onClick={refetch} disabled={loading} className="flex-1 sm:flex-none">
-                Actualizar
-              </Button>
-              <Button onClick={abrirModalNuevo} disabled={ordenados.length === 0} className="flex-1 sm:flex-none">
-                Nueva factura
-              </Button>
-            </div>
-          </div>
-        </CardHeader>
 
         <CardContent>
           {loading && (
@@ -175,10 +170,10 @@ function FacturasPage() {
                 <TableBody>
                   {facturas.map((f) => (
                     <TableRow key={f.id}>
-                      <TableCell className="font-medium">{f.numero_factura}</TableCell>
+                      <TableCell className="font-mono font-medium">{f.numero_factura}</TableCell>
                       <TableCell>{f.proveedor}</TableCell>
-                      <TableCell>{formatoFecha(f.fecha)}</TableCell>
-                      <TableCell className="text-right">{f.total_unidades}</TableCell>
+                      <TableCell className="cifra text-muted-foreground">{formatoFecha(f.fecha)}</TableCell>
+                      <TableCell className="cifra text-right font-medium">{f.total_unidades}</TableCell>
                       <TableCell className="text-right">
                         <Button variant="outline" size="sm" onClick={() => setIdSeleccionado(f.id)}>
                           Ver detalle
@@ -356,7 +351,7 @@ function FacturasPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </>
+    </FadeIn>
   )
 }
 
